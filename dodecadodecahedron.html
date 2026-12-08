@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Interactive dodecadodecahedron</title>
+    <style>
+        body { margin: 0; font: 0.875rem system-ui, sans-serif; color: #333; background: white; }
+        #plot, #fallback { position: absolute; inset: 0 0 2rem; }
+        #fallback { display: grid; place-items: center; background: white; }
+        #fallback[hidden] { display: none; }
+        #fallback img { width: min(100%, 440px); height: 100%; object-fit: contain; }
+        .instructions { position: absolute; inset: auto 0 0; margin: 0; padding: 0.35rem; text-align: center; }
+    </style>
+</head>
+<body>
+    <div id="plot" role="group" aria-label="3D dodecadodecahedron" aria-describedby="controls"></div>
+    <div id="fallback">
+        <img src="dodecadodecahedron.png" alt="Dodecadodecahedron with gold pentagonal faces and blue pentagram faces">
+    </div>
+    <p id="controls" class="instructions" hidden>Drag to rotate. Pinch or scroll to zoom.</p>
+    <script src="plotly-2.12.1.min.js"></script>
+    <script src="dodecadodecahedron-geometry.js"></script>
+    <script>
+        const plot = document.getElementById('plot');
+        const fingerDistance = ([first, second]) =>
+            Math.hypot(first.clientX - second.clientX, first.clientY - second.clientY);
+
+        function enablePinchZoom(canvas) {
+            let pinch;
+
+            canvas.addEventListener('touchstart', event => {
+                if (event.touches.length !== 2) return;
+                event.preventDefault();
+                event.stopPropagation();
+                pinch = {
+                    distance: fingerDistance(event.touches),
+                    // Plotly's touch rotation does not save the live camera to the layout.
+                    camera: plot._fullLayout.scene._scene.getCamera()
+                };
+            }, { passive: false });
+
+            canvas.addEventListener('touchmove', event => {
+                if (!pinch) return;
+                event.preventDefault();
+                event.stopPropagation();
+                if (event.touches.length !== 2) return;
+
+                const { x, y, z } = pinch.camera.eye;
+                const radius = Math.hypot(x, y, z);
+                const target = radius * pinch.distance / Math.max(1, fingerDistance(event.touches));
+                const scale = Math.min(8, Math.max(0.8, target)) / radius;
+                Plotly.relayout(plot, {
+                    'scene.camera': {
+                        ...pinch.camera,
+                        eye: { x: x * scale, y: y * scale, z: z * scale }
+                    }
+                });
+            }, { passive: false });
+
+            const endPinch = event => {
+                if (!event.touches.length) pinch = undefined;
+            };
+            canvas.addEventListener('touchend', endPinch);
+            canvas.addEventListener('touchcancel', endPinch);
+        }
+
+        if (window.Plotly && typeof dodecadodecahedronMeshes !== 'undefined') {
+            const meshes = dodecadodecahedronMeshes.map(({ color, vertices, triangles }) => ({
+                type: 'mesh3d',
+                x: vertices.map(vertex => vertex[0]),
+                y: vertices.map(vertex => vertex[1]),
+                z: vertices.map(vertex => vertex[2]),
+                i: triangles.map(triangle => triangle[0]),
+                j: triangles.map(triangle => triangle[1]),
+                k: triangles.map(triangle => triangle[2]),
+                color,
+                flatshading: true,
+                lighting: { ambient: 0.65, diffuse: 0.65, specular: 0 },
+                hoverinfo: 'skip'
+            }));
+            const axis = { visible: false, range: [-0.85, 0.85] };
+
+            Plotly.newPlot(plot, meshes, {
+                margin: { l: 0, r: 0, t: 0, b: 0 },
+                scene: {
+                    xaxis: axis,
+                    yaxis: axis,
+                    zaxis: axis,
+                    aspectmode: 'cube',
+                    dragmode: 'orbit',
+                    camera: { eye: { x: 1.45, y: 1.45, z: 1.1 } }
+                }
+            }, {
+                responsive: true,
+                scrollZoom: true,
+                displaylogo: false
+            }).then(() => {
+                const canvas = plot.querySelector('.gl-container canvas');
+                if (canvas) {
+                    enablePinchZoom(canvas);
+                    document.getElementById('fallback').hidden = true;
+                    document.getElementById('controls').hidden = false;
+                }
+            }).catch(error => console.error('Could not render the dodecadodecahedron', error));
+        }
+    </script>
+</body>
+</html>
